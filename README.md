@@ -1,12 +1,12 @@
-# 1 seat, 100 log 🎟️
+# 1 seat, 100 users 🎟️
 
-Maine 100 fake users se ek hi seat book karwayi, same time pe. **100 ke 100 ko "BOOKED" mil gaya.** Seat sirf ek thi.
+I sent 100 fake users to book the same seat at the same time. **All 100 of them got "BOOKED".** There was only one seat.
 
-Is chhote se Python project mein dekho ye bug kaise aata hai aur kaise fix hota hai. Is bug ka naam hai **race condition**.
+This small Python project shows how that bug happens and how to fix it. The bug is called a **race condition**.
 
-## Chalao
+## Run it
 
-Sirf Python 3 chahiye. Kuch install nahi karna.
+You only need Python 3. There is nothing to install.
 
 ```bash
 git clone https://github.com/SusmitaSen681/seat-booking-race-condition.git
@@ -14,103 +14,96 @@ cd seat-booking-race-condition
 python3 seat_booking_demo.py
 ```
 
-Windows pe `python3` ki jagah `python` likhna.
+On Windows, type `python` instead of `python3`.
 
-Aisa output aayega:
+The program prints its results in Hinglish. In English, one run looked like this:
 
-```text
-1 seat, 100 log
+| Test | Users who got "BOOKED" |
+|---|---|
+| 1. Check, then book | 100 |
+| 2. Check twice | 3 |
+| 3. Check and book together | 1 |
 
-TEST 1: check, phir book         100 logon ko BOOKED mila
-TEST 2: do baar check              3 logon ko BOOKED mila
-TEST 3: check + book ek saath      1 logon ko BOOKED mila
+Test 4 then shows what happens when a payment fails.
 
-TEST 4: payment fail ho gayi
-  User 1 ne seat roki:        seat mil gayi
-  User 2 ne turant try kiya:  seat nahi mili
-  2 second baad User 2:       seat mil gayi
-  User 1 ab paise de toh:     nahi chalega, refund
-  User 2 ne paise diye:       pakki
-```
+> The number in Test 2 changes on every run, and sometimes it is 1. That is what makes race conditions hard to catch: the bug shows up on one run and hides on the next.
 
-> TEST 2 ka number har baar badlega, kabhi 1 bhi aa sakta hai. Yahi race condition ki dikkat hai: bug kabhi dikhta hai, kabhi chhup jaata hai.
+## What went wrong?
 
-## Galti kahan thi?
-
-Ek ticket counter socho. Do log ek saath poochte hain, "A7 khali hai?" Dono ko jawab milta hai "haan". Dono paise nikaalne lagte hain. Kisi ne seat rokne ko bola hi nahi.
+Think of a ticket counter. Two people ask at the same moment, "Is A7 free?" Both hear "yes". Both reach for their wallets. Nobody asked the counter to hold the seat.
 
 ```mermaid
 sequenceDiagram
     participant R as Ribhu
     participant DB as Database
     participant S as Susmita
-    R->>DB: A7 khali hai?
-    DB-->>R: Haan
-    S->>DB: A7 khali hai?
-    DB-->>S: Haan
-    Note over R,S: Dono payment kar rahe hain
-    R->>DB: A7 book karo
+    R->>DB: Is A7 free?
+    DB-->>R: Yes
+    S->>DB: Is A7 free?
+    DB-->>S: Yes
+    Note over R,S: Both are paying
+    R->>DB: Book A7
     DB-->>R: BOOKED
-    S->>DB: A7 book karo
-    DB-->>S: BOOKED (ye bug hai)
+    S->>DB: Book A7
+    DB-->>S: BOOKED (this is the bug)
 ```
 
-Problem check karne mein nahi hai, aur book karne mein bhi nahi. Problem **dono ke beech ke gap** mein hai.
+Checking is fine. Booking is fine. The problem is the **gap between them**.
 
-## Fix: ek line
+## The one-line fix
 
 ```sql
 UPDATE seats SET owner = 'User 1'
 WHERE id = 'A7' AND owner IS NULL
 ```
 
-Matlab: seat mere naam karo, **lekin tabhi jab wo abhi bhi khali ho**. Check aur book ek hi step mein ho gaya, toh gap bacha hi nahi.
+This says: give me the seat, **but only if it is still free**. The check and the booking are now a single step, so there is no gap left.
 
-Phir dekho kitni rows badli:
+Then look at how many rows changed:
 
-- **1 row:** seat aapki
-- **0 row:** koi aur pehle le gaya
+- **1 row:** the seat is yours
+- **0 rows:** someone else got there first
 
-## Chaaron tests ka matlab
+## The four tests
 
-| Test | Kya karta hai | Result |
+| Test | What it does | Result |
 |---|---|---|
-| 1 | Check, payment, phir book | Sabko seat mil jaati hai ❌ |
-| 2 | Payment ke baad dobara check | Gap chhota hua, khatam nahi ❌ |
-| 3 | Pehle seat roko, phir payment | Sirf ek ko seat ✅ |
-| 4 | Payment fail ho jaaye toh? | Seat thodi der mein wapas khul jaati hai ✅ |
+| 1 | Check, pay, then book | Everyone gets the seat ❌ |
+| 2 | Check again after paying | The gap is smaller, but still there ❌ |
+| 3 | Hold the seat first, then pay | Only one person gets it ✅ |
+| 4 | The payment fails | The seat opens up again after a short wait ✅ |
 
-## Isme kya hai, kya nahi
+## What's in here, and what isn't
 
-**Hai**
-- Race condition ka chalta hua example
-- Database se seat lock karna
-- Time pe payment na ho toh seat wapas kholna
-- Late payment ko pakadna, taaki refund ho sake
+**Included**
+- A working example of a race condition
+- Holding a seat using the database
+- Releasing the seat if the payment doesn't arrive in time
+- Catching a late payment, so it can be refunded
 
-**Nahi hai**
-- Asli payment. Code bas thoda wait karta hai.
-- Asli network. TEST 2 mein 0.02 second ka delay maine khud daala hai.
-- Website, login ya API
-- Bade scale ka setup, jaise kai servers ya queue
+**Not included**
+- Real payments. The code just waits for a moment.
+- A real network. I added the 0.02 second delay in Test 2 myself.
+- A website, login or API
+- A large-scale setup with many servers or a queue
 
-Ye seekhne ke liye hai. Isko seedha asli booking app mein mat lagana.
+This project is for learning. Please don't copy it straight into a real booking app.
 
-## Interview mein kaam aayega
+## Useful for interviews
 
-"BookMyShow design karo" pe ye sawaal aa sakte hain:
+If you are asked to "design BookMyShow", expect questions like these:
 
-1. **Do log ek hi seat pe aa gaye toh?** Check aur book ek hi step mein karo.
-2. **Seat rok li par payment nahi kiya?** Hold pe time limit lagao.
-3. **Time khatam hone ke baad payment aaya?** Dekho seat abhi bhi usi ki hai ya nahi. Nahi hai toh refund.
-4. **Aur kaunse tareeke hain?** `SELECT ... FOR UPDATE`, version number wali optimistic locking, ya Redis lock expiry ke saath.
+1. **What if two people pick the same seat?** Check and book in a single step.
+2. **What if someone holds a seat and never pays?** Put a time limit on the hold.
+3. **What if the payment arrives after the hold expires?** Check whether the seat is still theirs. If it isn't, refund them.
+4. **What other approaches are there?** `SELECT ... FOR UPDATE`, optimistic locking with a version number, or a Redis lock with an expiry.
 
-## Khud try karo
+## Try it yourself
 
-- `USERS` ko 100 se 10 karo. TEST 2 mein kya badla?
-- `network()` ka delay 0.02 se 0.2 karo. Ab kitne logon ko seat mili?
-- Ek ki jagah 5 seats rakh ke dekho.
+- Change `USERS` from 100 to 10. What happens in Test 2?
+- Change the delay in `network()` from 0.02 to 0.2. How many people get the seat now?
+- Use 5 seats instead of 1.
 
 ---
 
-Banaya hai [Susmita Sen](https://github.com/SusmitaSen681) ne. Aise aur topics Instagram pe: [@ribhu_susmita](https://www.instagram.com/ribhu_susmita/)
+Made by [Susmita Sen](https://github.com/SusmitaSen681). More topics like this on Instagram: [@ribhu_susmita](https://www.instagram.com/ribhu_susmita/)
